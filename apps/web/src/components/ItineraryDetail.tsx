@@ -19,12 +19,7 @@ import {
   Waves,
   Zap,
 } from 'lucide-react';
-import {
-  adviseTicket,
-  madeiraInstant,
-  serviceSeconds,
-  type Itinerary,
-} from '@madeirabus/engine';
+import { adviseTicket, madeiraInstant, serviceSeconds, type Itinerary } from '@madeirabus/engine';
 import { useI18n, type Key } from '../i18n.ts';
 import { isNative, remind } from '../lib/device.ts';
 import { clock, dayAhead, dayMonth, duration, longDate, price } from '../lib/format.ts';
@@ -142,8 +137,7 @@ export function ItineraryDetail({ it, date, ahead, onFocusLeg, onBack, onStart, 
   const firstRide = it.legs.find((l) => l.kind === 'ride');
   const remindAt = it.depart - 300;
   // Today's trip, or one of a day to come (tomorrow's first bus, planned the evening before).
-  const canRemind =
-    isNative() && firstRide !== undefined && remindAt > serviceSeconds(date, now);
+  const canRemind = isNative() && firstRide !== undefined && remindAt > serviceSeconds(date, now);
   const setReminderFor = async () => {
     if (!firstRide || firstRide.kind !== 'ride') return;
     const when = madeiraInstant(date, remindAt);

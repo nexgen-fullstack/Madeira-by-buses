@@ -185,9 +185,7 @@ function storedRecent(): RecentTrip[] {
   const list: unknown = load<{ list?: unknown }>(RECENT_KEY, {}).list;
   if (!Array.isArray(list)) return [];
   return (list as Partial<RecentTrip>[])
-    .filter(
-      (r) => r && text(r.from) && text(r.to) && text(r.fromName) && text(r.toName),
-    )
+    .filter((r) => r && text(r.from) && text(r.to) && text(r.fromName) && text(r.toName))
     .slice(0, MAX_RECENT) as RecentTrip[];
 }
 

@@ -1057,8 +1057,8 @@ export class Planner {
     const accessAt = new Map(access.map((a) => [a.stop, a]));
     return results.some(
       ({ round, egress: e }) =>
-        this.reconstruct(day, request, round, e, egress.get(e)!, labels, opts, accessAt)
-          .arrive <= by,
+        this.reconstruct(day, request, round, e, egress.get(e)!, labels, opts, accessAt).arrive <=
+        by,
     );
   }
 
@@ -1178,7 +1178,8 @@ export class Planner {
           const prev = prevTau[s]!;
           if (prev === INF) continue;
           const was = prevKind[s];
-          const ready = prev + (was === RIDE ? minTransferTime : was === WALK ? walkTransferSlack : 0);
+          const ready =
+            prev + (was === RIDE ? minTransferTime : was === WALK ? walkTransferSlack : 0);
           const dep = 2 * i + 1;
           if (trip < 0 || ready <= tripStart + profile[dep]!) {
             // The first trip leaving this stop at or after `ready`, among those before the
