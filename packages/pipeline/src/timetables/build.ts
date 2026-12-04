@@ -79,6 +79,8 @@ export interface LineReport {
   outline: number;
   /** Of those, trips with the stops of some stretches, on which every known variant agrees. */
   filled: number;
+  /** Rows left to SIGA: its own timetable has the line on every day they run. */
+  yielded: number;
   skipped: string[];
   warnings: string[];
   /** SIGA's journey planner has every line of the sheet: the printed timetable stands by. */
@@ -827,6 +829,7 @@ export function buildTimetableFeed(
       full: 0,
       outline: 0,
       filled: 0,
+      yielded: 0,
       skipped: [],
       warnings: [],
     };
@@ -1039,7 +1042,10 @@ export function buildTimetableFeed(
           }
           const service = serviceFor(type, marks.rule, closed, tt.operator, line);
           // No day left: holidays only and none before `to`, or SIGA's own days of the line stand.
-          if (!service) return;
+          if (!service) {
+            if (datesOf({ type, ...marks.rule }, from, to, closed).length > 0) report.yielded++;
+            return;
+          }
           if (best) report.full++;
           else {
             report.outline++;

@@ -592,7 +592,8 @@ describe('data/timetables', () => {
         // Rows are only ever left out on purpose (a mark that says so).
         const accidental = l.skipped.filter((s) => !/: [A-Za-z]+: /.test(s));
         expect(accidental, l.file).toEqual([]);
-        expect(l.full + l.outline, l.file).toBeGreaterThan(0);
+        // Some trips from the sheet, or its rows left to SIGA's own timetable of those days.
+        expect(l.full + l.outline + l.yielded, l.file).toBeGreaterThan(0);
       }
     },
   );
