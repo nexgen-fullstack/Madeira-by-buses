@@ -9,6 +9,10 @@ export const de: Dict = {
   loading: 'Fahrpläne werden geladen…',
   'load.error': 'Fahrpläne konnten nicht geladen werden',
   retry: 'Erneut versuchen',
+  'error.title': 'Etwas ist schiefgelaufen',
+  'error.text': 'Dieser Bildschirm konnte nicht angezeigt werden.',
+  'error.home': 'Zurück zum Start',
+  notFound: 'Hier ist nichts: Der Link ist falsch oder veraltet.',
   'demo.badge': 'DEMO',
   'demo.banner':
     'Demodaten: erfundene Fahrpläne, um die App vorzuführen. Bitte nicht für echte Fahrten verwenden.',

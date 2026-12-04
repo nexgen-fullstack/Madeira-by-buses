@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, Clock, Download, Image, Loader2, Printer, Share2 } from 'lucide-react';
 import { stopDepartures } from '@madeirabus/engine';
+import { NotFound } from '../components/ErrorBoundary.tsx';
 import { WaysTable, type WayColumn, type WayEntry } from '../components/HourTable.tsx';
 import { LineSheetBlock } from '../components/LineSheetBlock.tsx';
 import { useMapContent, useSpotlight } from '../components/mapContext.tsx';
@@ -102,7 +103,7 @@ export function LineDetail({ routeIndex, at, day }: Props) {
   }, [net, variants, dir, stop, date]);
 
   if (!route || !dir || main === undefined || stop === undefined || !timetable) {
-    return <p className="error">?</p>;
+    return <NotFound />;
   }
   const agency = net.bundle.agencies[route.agency]!;
   const line = net.routes[variants[0]!]!;

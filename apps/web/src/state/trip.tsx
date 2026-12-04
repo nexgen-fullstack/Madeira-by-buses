@@ -10,9 +10,9 @@ import {
 } from 'react';
 import {
   cumulativeDistances,
-  madeiraNow,
   pointAlong,
   RideTracker,
+  serviceSeconds,
   type Leg,
   type Network,
   type RideLeg,
@@ -203,21 +203,22 @@ function TripEngine({
   // Real GPS fixes.
   useEffect(() => {
     if (trip.simulate || !setup || phase !== 'ride' || !geo.position) return;
-    const s = setup.tracker.update({ ...geo.position, time: madeiraNow().time });
+    // By the clock of the trip's own day: past midnight a late bus goes on as 24:10.
+    const s = setup.tracker.update({ ...geo.position, time: serviceSeconds(trip.date) });
     setState(s);
     alertUser(s);
-  }, [geo.position, trip.simulate, setup, phase, alertUser]);
+  }, [geo.position, trip.simulate, trip.date, setup, phase, alertUser]);
 
   // Real mode heartbeat: keeps going on the timetable when GPS goes quiet.
   useEffect(() => {
     if (trip.simulate || !setup || phase !== 'ride') return;
     const id = window.setInterval(() => {
-      const s = setup.tracker.tick(madeiraNow().time);
+      const s = setup.tracker.tick(serviceSeconds(trip.date));
       setState(s);
       alertUser(s);
     }, 5000);
     return () => window.clearInterval(id);
-  }, [trip.simulate, setup, phase, alertUser]);
+  }, [trip.simulate, trip.date, setup, phase, alertUser]);
 
   // Arrival → transfer or done.
   useEffect(() => {
@@ -274,7 +275,7 @@ function TripEngine({
       .travel(['walk'], from, walk.leg.to, settings.walkSpeed)
       .then(([way]) => {
         if (!way) return;
-        const now = madeiraNow().time;
+        const now = serviceSeconds(trip.date);
         const leg: WalkLeg = {
           ...walk.leg,
           from: { ...from, name: t.t('place.myLocation') },
@@ -296,7 +297,18 @@ function TripEngine({
       .finally(() => {
         finding.current = false;
       });
-  }, [geo.position, trip.simulate, walk, walkLeg, offWay, planner, settings, t, busAfter]);
+  }, [
+    geo.position,
+    trip.simulate,
+    trip.date,
+    walk,
+    walkLeg,
+    offWay,
+    planner,
+    settings,
+    t,
+    busAfter,
+  ]);
 
   // In the simulation, a walker going along it (but not to the first bus: the bus comes).
   const [walker, setWalker] = useState<LatLon | undefined>();

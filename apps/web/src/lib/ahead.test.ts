@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Itinerary, PlanRequest } from '@madeirabus/engine';
-import { makeI18n } from '../i18n.ts';
+import { i18nOf } from '../test/i18n.ts';
 import { dayGroups, findOptions, firstDeparture, type TripPlanner } from './ahead.ts';
 import { aheadFrom, dayAhead } from './format.ts';
 
@@ -48,8 +48,8 @@ describe('options of a later day', () => {
   });
 
   it('tells the day in words: tomorrow, a weekday of the week to come, or the date', () => {
-    const uk = makeI18n('uk');
-    const en = makeI18n('en');
+    const uk = i18nOf('uk');
+    const en = i18nOf('en');
     // Tuesday 6 October 2026.
     expect(aheadFrom(uk, '2026-10-07', '2026-10-06', 7 * 3600 + 30 * 60)).toBe('Завтра з 07:30');
     expect(aheadFrom(uk, '2026-10-12', '2026-10-06', 7 * 3600 + 35 * 60)).toBe(

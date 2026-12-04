@@ -92,6 +92,7 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
           walkGraph = WalkGraph.decode(buf);
           ready.setWalk(walkGraph);
           reply({ id: msg.id, ok: true, result: true });
+          warmUp(ready);
         })
         .catch((err: unknown) => reply(failure(msg.id, err)));
       return;
@@ -146,6 +147,24 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
     reply(failure(msg.id, err));
   }
 };
+
+/**
+ * The walks between stops along the streets, worked out in the pauses between searches, a few
+ * milliseconds at a time (a search asked meanwhile waits no longer than that): the first
+ * search of all is then as quick as the next ones, not seconds slower on a phone.
+ */
+function warmUp(of: Planner): void {
+  const step = () => {
+    // Another timetable loaded meanwhile: its own planner warms up when its streets come.
+    if (planner !== of) return;
+    try {
+      if (!of.warmUp(8)) setTimeout(step, 0);
+    } catch {
+      // The searches still work the walks out as they meet them.
+    }
+  };
+  setTimeout(step, 0);
+}
 
 /** Faster than this (m/s, ~25 km/h), the phone is in a bus or a car: on the road, not the pavement. */
 const DRIVING = 7;

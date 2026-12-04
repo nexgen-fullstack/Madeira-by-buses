@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ArrowLeft, Flag, MapPin, Star } from 'lucide-react';
 import { municipalityName } from '@madeirabus/engine';
 import { DepartureList } from '../components/DepartureList.tsx';
+import { NotFound } from '../components/ErrorBoundary.tsx';
 import { useMapContent } from '../components/mapContext.tsx';
 import { useI18n } from '../i18n.ts';
 import { encodePlace } from '../lib/itinerary.ts';
@@ -20,6 +21,8 @@ export function StopView({ route }: { route: Route }) {
     () =>
       (route.query.get('ids') ?? '')
         .split(',')
+        // Nothing between the commas is no stop (and not stop 0, as a number would read it).
+        .filter((s) => /^\d+$/.test(s))
         .map(Number)
         .filter((n) => Number.isInteger(n) && n >= 0 && n < net.stops.length),
     [route, net],
@@ -51,7 +54,7 @@ export function StopView({ route }: { route: Route }) {
     ),
   );
 
-  if (!group) return <p className="error">?</p>;
+  if (!group) return <NotFound />;
   const place = encodePlace(group, net);
   const starred = isSaved(net, saved, group.stops);
   return (

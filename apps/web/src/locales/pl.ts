@@ -9,6 +9,10 @@ export const pl: Dict = {
   loading: 'Wczytuję rozkłady…',
   'load.error': 'Nie udało się wczytać rozkładów',
   retry: 'Spróbuj ponownie',
+  'error.title': 'Coś poszło nie tak',
+  'error.text': 'Nie udało się wyświetlić tego ekranu.',
+  'error.home': 'Wróć na początek',
+  notFound: 'Nic tu nie ma: link jest błędny lub nieaktualny.',
   'demo.badge': 'DEMO',
   'demo.banner':
     'Dane demonstracyjne: wymyślone rozkłady, by pokazać działanie aplikacji. Nie używaj ich do podróży.',

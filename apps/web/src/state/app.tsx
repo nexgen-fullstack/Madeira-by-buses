@@ -8,15 +8,15 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  madeiraNow,
   Network,
   ROUTE_PREFERENCES,
+  serviceSeconds,
   type Itinerary,
   type PlanOptions,
   type RoutePreference,
 } from '@madeirabus/engine';
-import { detectLang, I18nContext, makeI18n, type Lang } from '../i18n.ts';
-import { loadBundleText, refreshRemote } from '../lib/data.ts';
+import { detectLang, I18nContext, isLang, loadI18n, type I18n, type Lang } from '../i18n.ts';
+import { forgetRemote, loadBundleText, refreshRemote } from '../lib/data.ts';
 import { DEFAULT_LAYERS, type MapLayers } from '../lib/mapStyles.ts';
 import { setBusy } from '../lib/pwa.ts';
 import { load, remove, save } from '../lib/storage.ts';
@@ -45,7 +45,7 @@ export type Dataset = 'real' | 'demo';
  */
 export const DEMO_KEY = 'madeirabus.demo';
 
-function pinnedDataset(): Dataset {
+export function pinnedDataset(): Dataset {
   try {
     return localStorage.getItem(DEMO_KEY) === '1' ? 'demo' : 'real';
   } catch {
@@ -135,42 +135,78 @@ const LOADING: DataState = { status: 'loading' };
 function resumableTrip(net: Network): ActiveTrip | undefined {
   const stored = load<{ trip?: ActiveTrip }>(TRIP_KEY, {}).trip;
   if (!stored || stored.simulate || stored.generatedAt !== net.bundle.generatedAt) return undefined;
-  const now = madeiraNow();
-  // Half an hour of slack after the planned arrival.
-  const over =
-    stored.date < now.date ||
-    (stored.date === now.date && stored.itinerary.arrive + 1800 < now.time);
+  // Half an hour of slack after the planned arrival, by the clock of the trip's own day: a
+  // late bus that arrives after midnight is still resumed after it.
+  const over = serviceSeconds(stored.date) > stored.itinerary.arrive + 1800;
   return over ? undefined : stored;
 }
 
-export function AppProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettingsState] = useState<Settings>(() => {
-    const stored = load<Settings>(SETTINGS_KEY, {
-      lang: detectLang(),
-      payment: 'cash',
-      walkSpeed: 1.25,
-      route: 'best',
-      map: DEFAULT_LAYERS,
-    });
-    // Most visitors pay cash on the bus; GIRO only for those who said they have the card.
-    const payment = stored.paymentChosen ? stored.payment : 'cash';
-    const route = stored.route in ROUTE_PREFERENCES ? stored.route : 'best';
-    // The app opens on the island with its places with a view, no trails: the trails button
-    // then puts them on with their photos at once.
-    const map = {
-      ...DEFAULT_LAYERS,
-      ...stored.map,
-      scenic: true,
-      trails: false,
-      trailPhotos: true,
-    };
-    return { ...stored, payment, route, map };
-  });
+/**
+ * The settings as the phone keeps them, each one checked: a value an older version wrote, or
+ * one that got damaged, falls back to its default instead of breaking a screen that reads it.
+ */
+function storedSettings(): Settings {
+  const stored = load<Partial<Settings>>(SETTINGS_KEY, {});
+  // Most visitors pay cash on the bus; GIRO only for those who said they have the card.
+  const payment = stored.paymentChosen === true && stored.payment === 'giro' ? 'giro' : 'cash';
+  const route =
+    typeof stored.route === 'string' && Object.hasOwn(ROUTE_PREFERENCES, stored.route)
+      ? stored.route
+      : 'best';
+  const pace = stored.walkSpeed;
+  const walkSpeed = typeof pace === 'number' && pace >= 0.3 && pace <= 3 ? pace : 1.25;
+  // The app opens on the island with its places with a view, no trails: the trails button
+  // then puts them on with their photos at once.
+  const map = {
+    ...DEFAULT_LAYERS,
+    ...(typeof stored.map === 'object' && stored.map !== null ? stored.map : {}),
+    scenic: true,
+    trails: false,
+    trailPhotos: true,
+  };
+  return {
+    lang: isLang(stored.lang) ? stored.lang : detectLang(),
+    payment,
+    ...(stored.paymentChosen === true ? { paymentChosen: true } : {}),
+    walkSpeed,
+    route,
+    map,
+    ...(typeof stored.walkHints === 'boolean' ? { walkHints: stored.walkHints } : {}),
+  };
+}
+
+/** The language the app opens in: the one chosen in the settings, else the phone's. */
+export const startLang = (): Lang => storedSettings().lang;
+
+const text = (v: unknown): v is string => typeof v === 'string';
+
+/** The recent searches kept on the phone: those that are whole. */
+function storedRecent(): RecentTrip[] {
+  const list: unknown = load<{ list?: unknown }>(RECENT_KEY, {}).list;
+  if (!Array.isArray(list)) return [];
+  return (list as Partial<RecentTrip>[])
+    .filter(
+      (r) => r && text(r.from) && text(r.to) && text(r.fromName) && text(r.toName),
+    )
+    .slice(0, MAX_RECENT) as RecentTrip[];
+}
+
+/** The starred stops kept on the phone: those that are whole. */
+function storedSaved(): SavedStop[] {
+  const list: unknown = load<{ list?: unknown }>(SAVED_KEY, {}).list;
+  if (!Array.isArray(list)) return [];
+  return (list as Partial<SavedStop>[]).filter(
+    (s) => s && Array.isArray(s.ids) && s.ids.every(text) && text(s.name) && text(s.muni),
+  ) as SavedStop[];
+}
+
+export function AppProvider({ children, i18n: first }: { children: ReactNode; i18n: I18n }) {
+  const [settings, setSettingsState] = useState<Settings>(storedSettings);
   const [data, setData] = useState<DataState>({ status: 'loading' });
   const [dataset] = useState(pinnedDataset);
   const [trip, setTripState] = useState<ActiveTrip | undefined>();
-  const [recent, setRecent] = useState<RecentTrip[]>(() => load(RECENT_KEY, { list: [] }).list);
-  const [saved, setSaved] = useState<SavedStop[]>(() => load(SAVED_KEY, { list: [] }).list);
+  const [recent, setRecent] = useState<RecentTrip[]>(storedRecent);
+  const [saved, setSaved] = useState<SavedStop[]>(storedSaved);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [attempt, setAttempt] = useState(0);
 
@@ -213,20 +249,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let planner: PlannerClient | undefined;
+    /** A planner at work on a timetable: its worker parses its own copy; searches queue up behind it. */
+    const start = (json: string) => {
+      const p = new PlannerClient();
+      p.init(json).catch(() => undefined);
+      // Streets for walking: the same for every timetable, loaded once the planner is up.
+      const walkUrl = new URL(`${import.meta.env.BASE_URL}data/walk.bin`, document.baseURI).href;
+      p.loadWalk(walkUrl).catch(() => undefined);
+      // And the roads, for going by car.
+      const roadsUrl = new URL(`${import.meta.env.BASE_URL}data/drive.bin`, document.baseURI).href;
+      p.loadRoads(roadsUrl).catch(() => undefined);
+      return p;
+    };
     (async () => {
       try {
-        const { json, fallback } = await loadBundleText(dataset);
-        // The worker parses its own copy meanwhile; searches queue up behind it.
-        planner = new PlannerClient();
-        planner.init(json).catch(() => undefined);
-        // Streets for walking: the same for every timetable, loaded once the planner is up.
-        const walkUrl = new URL(`${import.meta.env.BASE_URL}data/walk.bin`, document.baseURI).href;
-        planner.loadWalk(walkUrl).catch(() => undefined);
-        // And the roads, for going by car.
-        const roadsUrl = new URL(`${import.meta.env.BASE_URL}data/drive.bin`, document.baseURI)
-          .href;
-        planner.loadRoads(roadsUrl).catch(() => undefined);
-        const net = new Network(JSON.parse(json));
+        let loaded = await loadBundleText(dataset);
+        if (cancelled) return;
+        planner = start(loaded.json);
+        let net: Network;
+        try {
+          net = new Network(JSON.parse(loaded.json));
+        } catch (err) {
+          // The timetable downloaded from the website cannot be read (damaged on the phone,
+          // or published broken): dropped for good, and the one the app was built with
+          // instead — not an app that fails at every start until it is installed anew.
+          if (!loaded.downloaded) throw err;
+          planner.dispose();
+          planner = undefined;
+          await forgetRemote();
+          loaded = await loadBundleText(dataset);
+          if (cancelled) return;
+          planner = start(loaded.json);
+          net = new Network(JSON.parse(loaded.json));
+        }
+        const { fallback } = loaded;
         if (cancelled) return;
         setData({ status: 'ready', dataset, net, planner, fallback });
         // Index stop and place names before the first keystroke.
@@ -264,11 +320,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // The words of the language chosen: another language's come as its file does (at once,
+  // from the phone), and until then the screens stay in the one they were in.
+  const [i18n, setI18n] = useState(first);
   useEffect(() => {
-    document.documentElement.lang = settings.lang;
-  }, [settings.lang]);
+    if (i18n.lang === settings.lang) return;
+    let cancelled = false;
+    loadI18n(settings.lang).then(
+      (next) => !cancelled && setI18n(next),
+      // Its file cannot be had now (no connection): the language stays as it was.
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.lang, i18n.lang]);
 
-  const i18n = useMemo(() => makeI18n(settings.lang), [settings.lang]);
+  useEffect(() => {
+    document.documentElement.lang = i18n.lang;
+  }, [i18n.lang]);
   const reload = useCallback(() => {
     setData({ status: 'loading' });
     setAttempt((a) => a + 1);

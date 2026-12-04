@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { makeI18n } from '../../i18n.ts';
+import { i18nOf } from '../../test/i18n.ts';
 import { lineNetwork, stopOf } from '../../test/network.ts';
 import { lineDirections, lineGroups } from '../lines.ts';
 import { printableTimetable } from '../printable.ts';
@@ -73,7 +73,7 @@ describe('timetable PDF', () => {
     const net = lineNetwork();
     const [line] = lineGroups(net);
     const [out] = lineDirections(net, line!.routes);
-    const t = makeI18n('uk');
+    const t = i18nOf('uk');
     const tt = printableTimetable(
       net,
       t,

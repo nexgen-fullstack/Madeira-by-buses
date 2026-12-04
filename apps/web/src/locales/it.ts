@@ -9,6 +9,10 @@ export const it: Dict = {
   loading: 'Caricamento orari…',
   'load.error': 'Impossibile caricare gli orari',
   retry: 'Riprova',
+  'error.title': 'Qualcosa è andato storto',
+  'error.text': 'Non è stato possibile mostrare questa schermata.',
+  'error.home': 'Torna all’inizio',
+  notFound: 'Qui non c’è nulla: il link è errato o non più valido.',
   'demo.badge': 'DEMO',
   'demo.banner':
     'Dati dimostrativi: orari inventati per mostrare come funziona l’app. Non usarli per viaggiare.',

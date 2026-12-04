@@ -19,7 +19,7 @@ import { useI18n } from '../i18n.ts';
 import { isNative } from '../lib/device.ts';
 import { clock } from '../lib/format.ts';
 import { encodePlace } from '../lib/itinerary.ts';
-import { hasView } from '@madeirabus/engine';
+import { hasView, serviceSeconds } from '@madeirabus/engine';
 import { WalkGuide } from '../components/WalkGuide.tsx';
 import {
   flagPoint,
@@ -71,7 +71,7 @@ export function TripView() {
     const text = net.routes[ride.route]!.short;
     const key = `${ride.pattern}:${ride.dayTrip}`;
     if (aboard) return [{ key, ...state.position, color: ABOARD_GOLD, text, aboard: true }];
-    const at = net.busAt(ride.pattern, trip.date, ride.dayTrip, clockNow.time);
+    const at = net.busAt(ride.pattern, trip.date, ride.dayTrip, serviceSeconds(trip.date, clockNow));
     return at && at.pos <= ride.boardPos
       ? [{ key, ...at.point, color: rideColor(rideIndex), text }]
       : undefined;

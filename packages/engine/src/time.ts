@@ -70,6 +70,38 @@ export function madeiraNow(now: Date = new Date()): { date: string; time: number
   };
 }
 
+/** Whether a string is a calendar date as the timetables write it (`YYYY-MM-DD`, a real day). */
+export function isIsoDate(value: string | null | undefined): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Seconds from the midnight that began the service day `date` to `now` in Madeira, the clock
+ * the times of that day's trips are told by: the time of day while it is that day, on past
+ * 24:00 after its midnight (a bus boarded at 23:50 is still followed at 00:10, as 24:10, not
+ * taken for one that leaves in the morning), and negative before the day has begun.
+ */
+export function serviceSeconds(date: string, now = madeiraNow()): number {
+  const days = Math.round(
+    (Date.parse(`${now.date}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000,
+  );
+  return (Number.isFinite(days) ? days : 0) * DAY + now.time;
+}
+
+/**
+ * The moment the clocks of Madeira show `seconds` after the midnight that began `date`
+ * (a reminder set for tomorrow's 07:25 rings at 07:25 there, across a change of the clocks
+ * and whatever zone the phone is in).
+ */
+export function madeiraInstant(date: string, seconds: number): Date {
+  // As if Madeira kept UTC, then put right by what its clocks show at that moment.
+  const guess = Date.parse(`${date}T00:00:00Z`) + seconds * 1000;
+  const shown = serviceSeconds(date, madeiraNow(new Date(guess)));
+  return new Date(guess - (shown - seconds) * 1000);
+}
+
 /** Gregorian Easter Sunday (anonymous algorithm), ISO date. */
 export function easterSunday(year: number): string {
   const a = year % 19;

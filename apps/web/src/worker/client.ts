@@ -13,15 +13,37 @@ export class PlannerClient {
   constructor() {
     this.worker = new Worker(new URL('./planner.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
+      this.answered = true;
       const p = this.pending.get(e.data.id);
       if (!p) return;
       this.pending.delete(e.data.id);
       if (e.data.ok) p.resolve(e.data.result);
       else p.reject(new Error(e.data.error));
     };
+    // The worker broke down outside a request, or its own script never loaded (no connection
+    // for a file not kept yet, the phone out of memory): what was asked is answered with the
+    // failure instead of a search that looks for ever; and when it never answered at all,
+    // so is whatever is asked next.
+    const fail = (why: string) => {
+      const error = new Error(why);
+      if (!this.answered) this.broken = error;
+      for (const p of this.pending.values()) p.reject(error);
+      this.pending.clear();
+    };
+    this.worker.onerror = (e: ErrorEvent) => {
+      e.preventDefault?.();
+      fail(e.message || 'The planner stopped working');
+    };
+    this.worker.onmessageerror = () => fail('The planner sent an unreadable answer');
   }
 
+  /** The worker has answered at least once: it runs. */
+  private answered = false;
+  /** Why the worker never came up, when it did not. */
+  private broken?: Error;
+
   private call<T>(msg: WithoutId<WorkerRequest>): Promise<T> {
+    if (this.broken) return Promise.reject(this.broken);
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });

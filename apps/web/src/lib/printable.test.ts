@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatClock } from '@madeirabus/engine';
-import { makeI18n } from '../i18n.ts';
+import { i18nOf } from '../test/i18n.ts';
 import { lineNetwork, stopOf } from '../test/network.ts';
 import { directionStops, lineDirections, lineGroups, lineMatches } from './lines.ts';
 import {
@@ -14,8 +14,8 @@ import {
 const net = lineNetwork();
 const [line] = lineGroups(net);
 const [out, back] = lineDirections(net, line!.routes);
-const en = makeI18n('en');
-const uk = makeI18n('uk');
+const en = i18nOf('en');
+const uk = i18nOf('uk');
 // Saturday 3 October 2026, the evening a 110 left Centro at 21:30 for Igreja only.
 const SATURDAY = '2026-10-03';
 const times = (deps: { time: number }[]) => deps.map((d) => formatClock(d.time));

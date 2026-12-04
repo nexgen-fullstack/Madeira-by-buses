@@ -9,6 +9,10 @@ export const fr: Dict = {
   loading: 'Chargement des horaires…',
   'load.error': 'Impossible de charger les horaires',
   retry: 'Réessayer',
+  'error.title': 'Un problème est survenu',
+  'error.text': 'Cet écran n’a pas pu être affiché.',
+  'error.home': 'Retour au début',
+  notFound: 'Il n’y a rien ici : le lien est erroné ou périmé.',
   'demo.badge': 'DÉMO',
   'demo.banner':
     'Données de démonstration : horaires inventés pour montrer l’application. Ne les utilisez pas pour voyager.',

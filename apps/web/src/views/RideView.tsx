@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Flag, Loader2 } from 'lucide-react';
 import { haversine, madeiraNow, type Itinerary } from '@madeirabus/engine';
+import { NotFound } from '../components/ErrorBoundary.tsx';
 import { ItineraryCard } from '../components/ItineraryCard.tsx';
 import { ItineraryDetail } from '../components/ItineraryDetail.tsx';
 import { MapContentContext, useMapContent, useSpotlight } from '../components/mapContext.tsx';
@@ -61,8 +62,13 @@ export function RideView({
   const selected = q.get('i') !== null ? Number(q.get('i')) : undefined;
   const p = net.patterns[pattern];
   const times = useMemo(() => {
-    if (!p || net.timetable(date).patterns[pattern]!.start.length <= dayTrip) return [];
-    return net.tripStops(pattern, date, dayTrip);
+    // A bus that is not in the day's timetable (a made-up or outdated address): none.
+    const known =
+      p !== undefined &&
+      Number.isInteger(dayTrip) &&
+      dayTrip >= 0 &&
+      dayTrip < net.timetable(date).patterns[pattern]!.start.length;
+    return known ? net.tripStops(pattern, date, dayTrip) : [];
   }, [net, p, pattern, date, dayTrip]);
   const boardPos = Math.max(
     0,
@@ -217,7 +223,7 @@ export function RideView({
     }, [net, p, board, boardPos, times, results, selectedIt, pattern, dayTrip]),
   );
 
-  if (!p || !board || !end) return <p className="error">?</p>;
+  if (!p || !board || !end) return <NotFound />;
   const line = net.routes[p.route]!;
 
   if (selectedIt) {

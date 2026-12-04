@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatClock } from '@madeirabus/engine';
-import { makeI18n } from '../i18n.ts';
+import { i18nOf } from '../test/i18n.ts';
 import { lineNetwork } from '../test/network.ts';
 import { lineSheet, variantNote, variantText } from './lineSheet.ts';
 import { lineDirections, lineGroups } from './lines.ts';
@@ -8,8 +8,8 @@ import { lineDirections, lineGroups } from './lines.ts';
 const net = lineNetwork();
 const [line] = lineGroups(net);
 const [out] = lineDirections(net, line!.routes);
-const en = makeI18n('en');
-const uk = makeI18n('uk');
+const en = i18nOf('en');
+const uk = i18nOf('uk');
 // Tuesday 6 October 2026.
 const FROM = '2026-10-06';
 const short = out!.patterns[1]!;

@@ -9,6 +9,10 @@ export const en: Dict = {
   loading: 'Loading timetables…',
   'load.error': 'Could not load the timetables',
   retry: 'Try again',
+  'error.title': 'Something went wrong',
+  'error.text': 'This screen could not be shown.',
+  'error.home': 'Back to start',
+  notFound: 'Nothing here: the link is wrong or out of date.',
   'demo.badge': 'DEMO',
   'demo.banner':
     'Demo data: invented timetables to show how the app works. Do not use them to travel.',

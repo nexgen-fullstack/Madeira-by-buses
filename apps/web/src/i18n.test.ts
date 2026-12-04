@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DICTS, detectLang, LANGS, makeI18n, type Lang } from './i18n.ts';
+import { detectLang, isLang, LANGS, loadDict, type Lang } from './i18n.ts';
+import { DICTS, i18nOf } from './test/i18n.ts';
 import { uk, type Entry, type Key } from './locales/uk.ts';
 
 const placeholders = (e: Entry) =>
@@ -39,15 +40,15 @@ describe('translations', () => {
   );
 
   it('picks plural forms correctly', () => {
-    expect(makeI18n('uk').tn('it.transfers', 2)).toBe('2 пересадки');
-    expect(makeI18n('ru').tn('detail.stops', 5)).toBe('5 остановок');
-    expect(makeI18n('pl').tn('detail.stops', 22)).toBe('22 przystanki');
-    expect(makeI18n('cs').tn('it.transfers', 3)).toBe('3 přestupy');
-    expect(makeI18n('de').tn('it.transfers', 1)).toBe('1 Umstieg');
-    expect(makeI18n('fr').tn('it.transfers', 1)).toBe('1 correspondance');
-    expect(makeI18n('fr').tn('it.transfers', 2)).toBe('2 correspondances');
-    expect(makeI18n('nl').tn('it.transfers', 1)).toBe('1 overstap');
-    expect(makeI18n('nl').tn('it.transfers', 2)).toBe('2 overstappen');
+    expect(i18nOf('uk').tn('it.transfers', 2)).toBe('2 пересадки');
+    expect(i18nOf('ru').tn('detail.stops', 5)).toBe('5 остановок');
+    expect(i18nOf('pl').tn('detail.stops', 22)).toBe('22 przystanki');
+    expect(i18nOf('cs').tn('it.transfers', 3)).toBe('3 přestupy');
+    expect(i18nOf('de').tn('it.transfers', 1)).toBe('1 Umstieg');
+    expect(i18nOf('fr').tn('it.transfers', 1)).toBe('1 correspondance');
+    expect(i18nOf('fr').tn('it.transfers', 2)).toBe('2 correspondances');
+    expect(i18nOf('nl').tn('it.transfers', 1)).toBe('1 overstap');
+    expect(i18nOf('nl').tn('it.transfers', 2)).toBe('2 overstappen');
   });
 });
 
@@ -63,5 +64,18 @@ describe('detectLang', () => {
     expect(detectLang(['sv-SE', 'es-ES'])).toBe('es');
     expect(detectLang(['ja-JP'])).toBe('en');
     expect(detectLang([])).toBe('en');
+  });
+});
+
+describe('loadDict', () => {
+  it.each(LANGS.map((l) => l.code))("%s: the language's own file has its words", async (lang) => {
+    expect(await loadDict(lang)).toBe(DICTS[lang]);
+  });
+
+  it('knows a language it has from a word that is none', () => {
+    expect(isLang('pt')).toBe(true);
+    for (const not of ['xx', 'toString', 'constructor', '', undefined, null, 3]) {
+      expect(isLang(not), String(not)).toBe(false);
+    }
   });
 });

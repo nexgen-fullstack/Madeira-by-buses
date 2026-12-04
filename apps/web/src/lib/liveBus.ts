@@ -31,16 +31,11 @@ export interface BusNow {
 
 /**
  * Where the buses of a way are now by their timetable, each until it reaches the stop it is
- * left at; one about to set off waits at its first stop. None on another day than today.
+ * left at; one about to set off waits at its first stop. `time` is by the clock of the way's
+ * own day (`serviceSeconds`: on past 24:00 after its midnight, negative before it), so none
+ * shows on another day, and a late bus is still there after midnight.
  */
-export function busesNow(
-  net: Network,
-  it: Itinerary,
-  date: string,
-  today: string,
-  time: number,
-): BusNow[] {
-  if (date !== today) return [];
+export function busesNow(net: Network, it: Itinerary, date: string, time: number): BusNow[] {
   const out: BusNow[] = [];
   let index = 0;
   for (const leg of it.legs) {

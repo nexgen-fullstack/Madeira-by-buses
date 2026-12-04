@@ -9,6 +9,10 @@ export const nl: Dict = {
   loading: 'Dienstregelingen laden…',
   'load.error': 'De dienstregelingen konden niet worden geladen',
   retry: 'Opnieuw proberen',
+  'error.title': 'Er ging iets mis',
+  'error.text': 'Dit scherm kon niet worden getoond.',
+  'error.home': 'Terug naar het begin',
+  notFound: 'Hier is niets: de link klopt niet of is verouderd.',
   'demo.badge': 'DEMO',
   'demo.banner':
     'Demogegevens: verzonnen dienstregelingen om te laten zien hoe de app werkt. Gebruik ze niet om te reizen.',

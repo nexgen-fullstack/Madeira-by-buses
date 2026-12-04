@@ -217,6 +217,36 @@ const ACCESS = 1;
 const RIDE = 2;
 const WALK = 3;
 
+/** No trip aboard yet: nothing is read from it. */
+const EMPTY_PROFILE: readonly number[] = [];
+
+/**
+ * What a search knows of each stop, round by round: when it is reached (`tau`), how (`kind`)
+ * and from where (`la`…`ld`, see `search`); with the search's own working arrays.
+ */
+/**
+ * The options leaving from a time on (without the lines in `banned`); and `reaches`: whether
+ * leaving at a time one is there by `by` in at most `rides` buses.
+ */
+interface Searcher {
+  (t: number, banned?: ReadonlySet<number>): Itinerary[];
+  reaches(t: number, by: number, rides: number): boolean;
+}
+
+interface SearchLabels {
+  tau: Float64Array[];
+  kind: Uint8Array[];
+  la: Int32Array[];
+  lb: Int32Array[];
+  lc: Int32Array[];
+  ld: Int32Array[];
+  /** The earliest each stop is reached in any round so far. */
+  best: Float64Array;
+  isMarked: Uint8Array;
+  /** For each pattern queued in a round, the first of its stops to scan from (-1: not queued). */
+  queuePos: Int32Array;
+}
+
 /**
  * With no stop within walking range (the start of a trail on a mountain), the stops this far
  * as the crow flies (m) are tried along the paths, up to this long a walk (m of level way,
@@ -307,6 +337,12 @@ export class Planner {
   private hubs?: (number | undefined)[];
   /** Each stop's walks to the stops around it along the streets, worked out when first needed. */
   private streetFootpaths?: (Footpath[] | undefined)[];
+  /** How many stops have their walks along the streets worked out ahead (see `warmUp`). */
+  private warmed = 0;
+  /** The label arrays of a search, kept between searches (see `labelsFor`). */
+  private labels?: SearchLabels;
+  /** Each stop's patterns and its place in them, flat (see `stopPatternPairs`). */
+  private patternPairs?: Int32Array[];
 
   constructor(
     private readonly net: Network,
@@ -323,7 +359,26 @@ export class Planner {
     this.walk = walk;
     this.stopHits = undefined;
     this.streetFootpaths = undefined;
+    this.warmed = 0;
     this.hits();
+  }
+
+  /**
+   * Works out ahead the walks between stops along the streets (see `footpaths`), for some
+   * `budget` milliseconds at a time: a search works them out as it first meets each stop,
+   * thousands of them on the first search of all, which then takes several times longer than
+   * the next. Called between other work until it answers true: every stop has its walks
+   * (or there are no streets to walk yet).
+   */
+  warmUp(budget = 8): boolean {
+    if (!this.walk) return true;
+    const n = this.net.stops.length;
+    const until = Date.now() + budget;
+    while (this.warmed < n) {
+      this.footpaths(this.warmed++);
+      if ((this.warmed & 7) === 0 && Date.now() >= until) break;
+    }
+    return this.warmed >= n;
   }
 
   /**
@@ -445,7 +500,7 @@ export class Planner {
   private collect(
     request: PlanRequest,
     opts: PlanOptions,
-    searchAt: (t: number) => Itinerary[],
+    searchAt: Searcher,
     iterations: number,
   ): Map<string, Itinerary> {
     const found = new Map<string, Itinerary>();
@@ -468,29 +523,30 @@ export class Planner {
    * hours at the change, leave later. Leaving earlier never hurts, so the
    * latest departure is found by halving the wait (a few RAPTOR runs).
    */
-  private leaveLater(found: Map<string, Itinerary>, searchAt: (t: number) => Itinerary[]): void {
+  private leaveLater(found: Map<string, Itinerary>, searchAt: Searcher): void {
     const waiting = [...found.values()]
       .filter((it) => it.rides > 1 && it.waitTime > LONG_WAIT)
       // By the usual ranking, so the same ways are found whatever the route preference.
       .sort((a, b) => itineraryCost(a) - itineraryCost(b))
       .slice(0, 3);
     for (const it of waiting) {
-      const makes = (t: number) =>
-        searchAt(t).filter((x) => x.arrive <= it.arrive && x.rides <= it.rides);
       let lo = it.depart;
       let hi = it.depart + it.waitTime + 60;
-      let later: Itinerary[] = [];
+      let latest: number | undefined;
       while (hi - lo > 60) {
         const mid = Math.floor((lo + hi) / 2);
-        const at = makes(mid);
-        if (at.length > 0) {
+        if (searchAt.reaches(mid, it.arrive, it.rides)) {
           lo = mid;
-          later = at;
+          latest = mid;
         } else {
           hi = mid;
         }
       }
-      for (const x of later) if (!found.has(x.key)) found.set(x.key, x);
+      if (latest === undefined) continue;
+      // The options of the latest departure that makes it.
+      for (const x of searchAt(latest)) {
+        if (x.arrive <= it.arrive && x.rides <= it.rides && !found.has(x.key)) found.set(x.key, x);
+      }
     }
   }
 
@@ -515,7 +571,7 @@ export class Planner {
     const far = this.collect(
       request,
       opts,
-      (t) => this.search(day, request, access ?? ctx.access, egressMap, t, opts),
+      this.searcher(day, request, access ?? ctx.access, egressMap, opts),
       6,
     );
     const known = new Set(found.map((it) => it.key));
@@ -596,7 +652,7 @@ export class Planner {
     const ctx = this.context(request);
     const by = request.time;
     const earliest = Math.max(0, request.notBefore ?? 0);
-    const inTime = (t: number) => ctx.searchAt(t).some((it) => it.arrive <= by);
+    const inTime = (t: number) => ctx.searchAt.reaches(t, by, Infinity);
     let lo = Math.max(earliest, by - ctx.opts.window);
     let hi = by;
     if (inTime(lo)) {
@@ -662,7 +718,7 @@ export class Planner {
     const found = this.collect(
       request,
       ctx.opts,
-      (t) => this.search(day, request, access, egress, t, ctx.opts),
+      this.searcher(day, request, access, egress, ctx.opts),
       6,
     );
     const keys = new Set(main.map((it) => it.key));
@@ -752,21 +808,18 @@ export class Planner {
    */
   lastConnection(request: PlanRequest, until = 28 * 3600): Itinerary | undefined {
     const ctx = this.context(request);
-    const reach = (t: number) => ctx.searchAt(t).filter((it) => it.rides > 0);
-    let found = reach(request.time);
-    if (found.length === 0) return undefined;
+    // By bus at all, whenever it gets there.
+    const reach = (t: number) => ctx.searchAt.reaches(t, Infinity, Infinity);
+    if (!reach(request.time)) return undefined;
     let lo = request.time;
     let hi = until;
     while (hi - lo > 120) {
       const mid = Math.floor((lo + hi) / 2);
-      const at = reach(mid);
-      if (at.length > 0) {
-        lo = mid;
-        found = at;
-      } else {
-        hi = mid;
-      }
+      if (reach(mid)) lo = mid;
+      else hi = mid;
     }
+    // The options of the latest departure that gets there.
+    const found = ctx.searchAt(lo);
     const last = found.sort((a, b) => b.depart - a.depart || a.arrive - b.arrive)[0];
     return last && this.withPaths(this.refine(last, request, ctx.opts));
   }
@@ -809,9 +862,24 @@ export class Planner {
       access,
       egress,
       /** RAPTOR from time t; the lines in `banned` are left out. */
-      searchAt: (t: number, banned?: ReadonlySet<number>) =>
-        this.search(day, request, access, egress, t, opts, banned),
+      searchAt: this.searcher(day, request, access, egress, opts),
     };
+  }
+
+  /** The searches between the same stops on the same day, from whatever time. */
+  private searcher(
+    day: DayTimetable,
+    request: PlanRequest,
+    access: Access[],
+    egress: Map<number, Access>,
+    opts: PlanOptions,
+  ): Searcher {
+    const at = (t: number, banned?: ReadonlySet<number>) =>
+      this.search(day, request, access, egress, t, opts, banned);
+    return Object.assign(at, {
+      reaches: (t: number, by: number, rides: number) =>
+        this.reaches(day, request, access, egress, t, opts, by, rides),
+    });
   }
 
   /** The stops around a place and the walk to each (with `back`, from each to it). */
@@ -895,6 +963,56 @@ export class Planner {
     return out;
   }
 
+  /**
+   * The label arrays of a search, kept from one search to the next: a plan runs dozens of
+   * them, and each would otherwise allocate (and the collector free) most of a megabyte.
+   * A search never runs inside another, and its labels are read (`reconstruct`) before the
+   * next one starts.
+   */
+  private labelsFor(rounds: number): SearchLabels {
+    const n = this.net.stops.length;
+    let l = this.labels;
+    if (!l || l.best.length !== n) {
+      l = this.labels = {
+        tau: [],
+        kind: [],
+        la: [],
+        lb: [],
+        lc: [],
+        ld: [],
+        best: new Float64Array(n),
+        isMarked: new Uint8Array(n),
+        queuePos: new Int32Array(this.net.patterns.length),
+      };
+    }
+    while (l.tau.length < rounds) {
+      l.tau.push(new Float64Array(n));
+      l.kind.push(new Uint8Array(n));
+      l.la.push(new Int32Array(n));
+      l.lb.push(new Int32Array(n));
+      l.lc.push(new Int32Array(n));
+      l.ld.push(new Int32Array(n));
+    }
+    // Only the times start anew: every other label is written with its time and read only
+    // where the time is one of this search.
+    for (let k = 0; k < rounds; k++) l.tau[k]!.fill(INF);
+    l.best.fill(INF);
+    return l;
+  }
+
+  /** For each stop, the patterns through it and its place in each: pattern, position, … */
+  private stopPatternPairs(): Int32Array[] {
+    this.patternPairs ??= this.net.stopPatterns.map((list) => {
+      const flat = new Int32Array(list.length * 2);
+      list.forEach(({ pattern, pos }, i) => {
+        flat[2 * i] = pattern;
+        flat[2 * i + 1] = pos;
+      });
+      return flat;
+    });
+    return this.patternPairs;
+  }
+
   private search(
     day: DayTimetable,
     request: PlanRequest,
@@ -904,26 +1022,75 @@ export class Planner {
     opts: PlanOptions,
     banned?: ReadonlySet<number>,
   ): Itinerary[] {
-    const net = this.net;
-    const n = net.stops.length;
-    const K = opts.maxTransfers + 1;
-    const scale = net.walkSpeed / opts.walkSpeed;
+    const { results, labels } = this.scan(day, access, egress, t0, opts, banned);
+    const accessAt = new Map(access.map((a) => [a.stop, a]));
+    return results.map(({ round, egress: e }) =>
+      this.reconstruct(day, request, round, e, egress.get(e)!, labels, opts, accessAt),
+    );
+  }
 
-    const tau: Float64Array[] = [];
-    const kind: Uint8Array[] = [];
-    const la: Int32Array[] = []; // ride: pattern | walk: from stop | access: distance
-    const lb: Int32Array[] = []; // ride: day trip | walk: seconds | access: seconds
-    const lc: Int32Array[] = []; // ride: board pos
-    const ld: Int32Array[] = []; // ride: alight pos
-    for (let k = 0; k <= K; k++) {
-      tau.push(new Float64Array(n).fill(INF));
-      kind.push(new Uint8Array(n));
-      la.push(new Int32Array(n));
-      lb.push(new Int32Array(n));
-      lc.push(new Int32Array(n));
-      ld.push(new Int32Array(n));
-    }
-    const best = new Float64Array(n).fill(INF);
+  /**
+   * Whether leaving at `t0` gets there by `by` with at most `rides` buses: what
+   * `search(…).some((it) => it.arrive <= by && it.rides <= rides)` answers, sooner. The rounds
+   * stop at the first that is there in time, and none is run beyond `rides`. The searches
+   * for the latest departure that still makes it (`leaveLater`, `planArriveBy`,
+   * `lastConnection`) ask only this of all their runs but the last.
+   */
+  private reaches(
+    day: DayTimetable,
+    request: PlanRequest,
+    access: Access[],
+    egress: Map<number, Access>,
+    t0: number,
+    opts: PlanOptions,
+    by: number,
+    rides: number,
+  ): boolean {
+    const { results, labels, inTime } = this.scan(day, access, egress, t0, opts, undefined, {
+      by,
+      rounds: rides,
+    });
+    if (inTime) return true;
+    // Two walks in a row between stops can get there sooner than the round's own count of
+    // them (see `reconstruct`): then the option itself tells, as `search` would.
+    if (results.length === 0) return false;
+    const accessAt = new Map(access.map((a) => [a.stop, a]));
+    return results.some(
+      ({ round, egress: e }) =>
+        this.reconstruct(day, request, round, e, egress.get(e)!, labels, opts, accessAt)
+          .arrive <= by,
+    );
+  }
+
+  /**
+   * RAPTOR's rounds from `t0`: each round that gets to the destination sooner than those
+   * before it, with the labels to read its option from. With `until`, no more rounds than
+   * `until.rounds`, and none after the first that is there by `until.by` (`inTime`).
+   */
+  private scan(
+    day: DayTimetable,
+    access: Access[],
+    egress: Map<number, Access>,
+    t0: number,
+    opts: PlanOptions,
+    banned?: ReadonlySet<number>,
+    until?: { by: number; rounds: number },
+  ): { results: { round: number; egress: number }[]; labels: SearchLabels; inTime: boolean } {
+    const net = this.net;
+    const K = Math.min(opts.maxTransfers + 1, until?.rounds ?? Infinity);
+    const by = until ? until.by : -INF;
+    const scale = net.walkSpeed / opts.walkSpeed;
+    const minTransferTime = opts.minTransferTime;
+    const walkTransferSlack = opts.walkTransferSlack;
+
+    // la — ride: pattern | walk: from stop | access: distance
+    // lb — ride: day trip | walk: seconds | access: seconds
+    // lc — ride: board pos; ld — ride: alight pos
+    const labels = this.labelsFor(K + 1);
+    const { tau, kind, la, lb, lc, ld, best, isMarked, queuePos } = labels;
+    const pairs = this.stopPatternPairs();
+    const patterns = net.patterns;
+    const dayPatterns = day.patterns;
     let targetBest = INF;
     const results: { round: number; egress: number }[] = [];
 
@@ -940,90 +1107,127 @@ export class Planner {
       }
     }
 
-    const isMarked = new Uint8Array(n);
+    // The patterns to scan in a round, in the order they are first met.
+    const queued: number[] = [];
     for (let k = 1; k <= K && marked.length > 0; k++) {
       const prevTau = tau[k - 1]!;
       const prevKind = kind[k - 1]!;
       const curTau = tau[k]!;
+      const curKind = kind[k]!;
+      const curA = la[k]!;
+      const curB = lb[k]!;
+      const curC = lc[k]!;
+      const curD = ld[k]!;
 
       // Patterns to scan, each from its earliest marked stop.
-      const queue = new Map<number, number>();
-      for (const s of marked) {
-        for (const { pattern, pos } of net.stopPatterns[s]!) {
-          if (banned?.has(net.patterns[pattern]!.route)) continue;
-          const cur = queue.get(pattern);
-          if (cur === undefined || pos < cur) queue.set(pattern, pos);
+      queued.length = 0;
+      queuePos.fill(-1);
+      for (let m = 0; m < marked.length; m++) {
+        const through = pairs[marked[m]!]!;
+        for (let x = 0; x < through.length; x += 2) {
+          const pattern = through[x]!;
+          if (banned !== undefined && banned.has(patterns[pattern]!.route)) continue;
+          const pos = through[x + 1]!;
+          const cur = queuePos[pattern]!;
+          if (cur < 0) {
+            queuePos[pattern] = pos;
+            queued.push(pattern);
+          } else if (pos < cur) queuePos[pattern] = pos;
         }
       }
 
       isMarked.fill(0);
       const newMarked: number[] = [];
-      const mark = (s: number) => {
-        if (!isMarked[s]) {
-          isMarked[s] = 1;
-          newMarked.push(s);
-        }
-      };
 
-      for (const [p, startPos] of queue) {
-        const dp = day.patterns[p]!;
-        if (dp.start.length === 0) continue;
-        const stops = net.patterns[p]!.stops;
+      for (let qi = 0; qi < queued.length; qi++) {
+        const p = queued[qi]!;
+        const startPos = queuePos[p]!;
+        const dp = dayPatterns[p]!;
+        const starts = dp.start;
+        const trips = starts.length;
+        if (trips === 0) continue;
+        const tripProfile = dp.profile;
+        const pattern = patterns[p]!;
+        const stops = pattern.stops;
+        const profiles = pattern.profiles;
         const last = stops.length - 1;
         let trip = -1;
         let boardPos = -1;
+        // The trip aboard: when it starts, and its times at each stop from there.
+        let tripStart = 0;
+        let profile: readonly number[] = EMPTY_PROFILE;
         for (let i = startPos; i <= last; i++) {
           const s = stops[i]!;
           if (trip >= 0) {
-            const arr = net.arrivalAt(p, dp, trip, i);
+            const arr = tripStart + profile[2 * i]!;
             if (arr < best[s]! && arr < targetBest) {
               curTau[s] = arr;
               best[s] = arr;
-              kind[k]![s] = RIDE;
-              la[k]![s] = p;
-              lb[k]![s] = trip;
-              lc[k]![s] = boardPos;
-              ld[k]![s] = i;
-              mark(s);
+              curKind[s] = RIDE;
+              curA[s] = p;
+              curB[s] = trip;
+              curC[s] = boardPos;
+              curD[s] = i;
+              if (isMarked[s] === 0) {
+                isMarked[s] = 1;
+                newMarked.push(s);
+              }
             }
           }
           if (i === last) break;
           const prev = prevTau[s]!;
           if (prev === INF) continue;
-          const slack =
-            prevKind[s] === RIDE
-              ? opts.minTransferTime
-              : prevKind[s] === WALK
-                ? opts.walkTransferSlack
-                : 0;
-          const ready = prev + slack;
-          if (trip < 0 || ready <= net.departureAt(p, dp, trip, i)) {
-            const et = net.earliestTrip(p, dp, i, ready, trip < 0 ? dp.start.length : trip + 1);
-            if (et >= 0 && (trip < 0 || et < trip)) {
-              trip = et;
+          const was = prevKind[s];
+          const ready = prev + (was === RIDE ? minTransferTime : was === WALK ? walkTransferSlack : 0);
+          const dep = 2 * i + 1;
+          if (trip < 0 || ready <= tripStart + profile[dep]!) {
+            // The first trip leaving this stop at or after `ready`, among those before the
+            // one aboard (trips of a pattern never overtake one another).
+            const hi = trip < 0 ? trips : trip + 1;
+            let lo = 0;
+            let h = hi;
+            while (lo < h) {
+              const mid = (lo + h) >> 1;
+              if (starts[mid]! + profiles[tripProfile[mid]!]![dep]! < ready) lo = mid + 1;
+              else h = mid;
+            }
+            if (lo < hi && (trip < 0 || lo < trip)) {
+              trip = lo;
               boardPos = i;
+              tripStart = starts[lo]!;
+              profile = profiles[tripProfile[lo]!]!;
             }
           }
         }
       }
 
       // Transfers on foot, only from stops reached by a vehicle this round.
-      const rideStops = newMarked.slice();
-      const rideTimes = rideStops.map((s) => curTau[s]!);
-      rideStops.forEach((s, idx) => {
-        for (const fp of this.footpaths(s)) {
+      const rideCount = newMarked.length;
+      const rideTimes = new Float64Array(rideCount);
+      for (let idx = 0; idx < rideCount; idx++) rideTimes[idx] = curTau[newMarked[idx]!]!;
+      const street = this.streetFootpaths;
+      for (let idx = 0; idx < rideCount; idx++) {
+        const s = newMarked[idx]!;
+        const from = rideTimes[idx]!;
+        const paths = street?.[s] ?? this.footpaths(s);
+        for (let f = 0; f < paths.length; f++) {
+          const fp = paths[f]!;
           const seconds = Math.round(fp.seconds * scale);
-          const t = rideTimes[idx]! + seconds;
-          if (t < best[fp.to]! && t < targetBest) {
-            curTau[fp.to] = t;
-            best[fp.to] = t;
-            kind[k]![fp.to] = WALK;
-            la[k]![fp.to] = s;
-            lb[k]![fp.to] = seconds;
-            mark(fp.to);
+          const t = from + seconds;
+          const to = fp.to;
+          if (t < best[to]! && t < targetBest) {
+            curTau[to] = t;
+            best[to] = t;
+            curKind[to] = WALK;
+            curA[to] = s;
+            curB[to] = seconds;
+            if (isMarked[to] === 0) {
+              isMarked[to] = 1;
+              newMarked.push(to);
+            }
           }
         }
-      });
+      }
 
       // Destination check.
       let roundBest = INF;
@@ -1040,23 +1244,11 @@ export class Planner {
       if (roundBest < targetBest) {
         targetBest = roundBest;
         results.push({ round: k, egress: roundEgress });
+        if (roundBest <= by) return { results, labels, inTime: true };
       }
       marked = newMarked;
     }
-
-    const accessAt = new Map(access.map((a) => [a.stop, a]));
-    return results.map(({ round, egress: e }) =>
-      this.reconstruct(
-        day,
-        request,
-        round,
-        e,
-        egress.get(e)!,
-        { tau, kind, la, lb, lc, ld },
-        opts,
-        accessAt,
-      ),
-    );
+    return { results, labels, inTime: false };
   }
 
   private reconstruct(

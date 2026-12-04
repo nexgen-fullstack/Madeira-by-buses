@@ -16,8 +16,9 @@ import {
   type SheetSnap,
 } from './components/BottomSheet.tsx';
 import { StatusBanners } from './components/DemoBanner.tsx';
+import { ErrorBoundary, ScreenError } from './components/ErrorBoundary.tsx';
 import { MapContentContext, MapProvider } from './components/mapContext.tsx';
-import { useI18n, type Key } from './i18n.ts';
+import { useI18n, type I18n, type Key } from './i18n.ts';
 import { listenBackButton, useBack } from './lib/back.ts';
 import {
   backTo,
@@ -47,7 +48,10 @@ import { TripView } from './views/TripView.tsx';
 import { WeatherView } from './views/WeatherView.tsx';
 import { WebcamsView } from './views/WebcamsView.tsx';
 
-const MapView = lazy(() => import('./components/MapView.tsx'));
+const loadMap = () => import('./components/MapView.tsx');
+const MapView = lazy(loadMap);
+/** Starts loading the map as the app's code starts, not once its first screen is drawn. */
+export const preloadMap = (): void => void loadMap().catch(() => undefined);
 
 const TABS: { path: string; key: Key; icon: typeof MapIcon }[] = [
   { path: 'plan', key: 'tab.plan', icon: Navigation },
@@ -380,9 +384,12 @@ function Shell() {
         )}
       </header>
       <div className="layout">
-        <Suspense fallback={<div className="map" />}>
-          <MapView className="map" />
-        </Suspense>
+        {/* A map that cannot be drawn leaves the timetables and the planner working. */}
+        <ErrorBoundary resetKey={screenKey} fallback={() => <div className="map" />}>
+          <Suspense fallback={<div className="map" />}>
+            <MapView className="map" />
+          </Suspense>
+        </ErrorBoundary>
         <main
           className={`panel${sheetMode ? ' panel--sheet' : ''}${sheet.dragging ? ' panel--dragging' : ''}${
             rising && !sheet.dragging ? ' panel--rising' : ''
@@ -404,7 +411,13 @@ function Shell() {
             />
           )}
           <StatusBanners />
-          <Screen />
+          {/* A screen that cannot be drawn says so, with a way out: never a blank app. */}
+          <ErrorBoundary
+            resetKey={`${screenKey}|${route.query.toString()}`}
+            fallback={(_error, retry) => <ScreenError retry={retry} />}
+          >
+            <Screen />
+          </ErrorBoundary>
         </main>
       </div>
       {exitHint && (
@@ -431,9 +444,9 @@ function Shell() {
   );
 }
 
-export function App() {
+export function App({ i18n }: { i18n: I18n }) {
   return (
-    <AppProvider>
+    <AppProvider i18n={i18n}>
       <MapProvider>
         <TripProvider>
           <Shell />

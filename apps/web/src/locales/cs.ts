@@ -9,6 +9,10 @@ export const cs: Dict = {
   loading: 'Načítám jízdní řády…',
   'load.error': 'Jízdní řády se nepodařilo načíst',
   retry: 'Zkusit znovu',
+  'error.title': 'Něco se pokazilo',
+  'error.text': 'Tuto obrazovku se nepodařilo zobrazit.',
+  'error.home': 'Zpět na začátek',
+  notFound: 'Tady nic není: odkaz je chybný nebo zastaralý.',
   'demo.badge': 'DEMO',
   'demo.banner':
     'Ukázková data: vymyšlené jízdní řády pro předvedení aplikace. Nepoužívejte je k cestování.',

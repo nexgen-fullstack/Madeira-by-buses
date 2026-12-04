@@ -19,7 +19,12 @@ import {
   Waves,
   Zap,
 } from 'lucide-react';
-import { adviseTicket, madeiraNow, type Itinerary } from '@madeirabus/engine';
+import {
+  adviseTicket,
+  madeiraInstant,
+  serviceSeconds,
+  type Itinerary,
+} from '@madeirabus/engine';
 import { useI18n, type Key } from '../i18n.ts';
 import { isNative, remind } from '../lib/device.ts';
 import { clock, dayAhead, dayMonth, duration, longDate, price } from '../lib/format.ts';
@@ -67,10 +72,9 @@ export function ItineraryDetail({ it, date, ahead, onFocusLeg, onBack, onStart, 
   // The buses of this way where their timetable has them now, moving on the map, and how far
   // the first one is from where it is boarded: whether there is time to get there.
   const clockNow = useNow(5_000);
-  const buses = useMemo(
-    () => busesNow(net, it, date, madeiraNow().date, clockNow.time),
-    [net, it, date, clockNow],
-  );
+  // By the clock of the way's own day: on past 24:00 after its midnight, negative before it.
+  const dayNow = serviceSeconds(date, clockNow);
+  const buses = useMemo(() => busesNow(net, it, date, dayNow), [net, it, date, dayNow]);
   useMapBuses(useMemo(() => liveBuses(net, buses), [net, buses]));
   const firstBus = buses.find((b) => b.index === 0);
   const liveText = (() => {
@@ -85,7 +89,7 @@ export function ItineraryDetail({ it, date, ahead, onFocusLeg, onBack, onStart, 
       });
     const away = leg.boardPos - firstBus.pos;
     if (away > 0) return t.tn('live.coming', away, { route, t: clock(leg.start) });
-    if (away === 0 && clockNow.time <= leg.start) return t.t('live.here', { route });
+    if (away === 0 && dayNow <= leg.start) return t.t('live.here', { route });
     return t.t('live.gone', { route });
   })();
   // On foot to the first bus: when to leave to catch it.
@@ -137,11 +141,12 @@ export function ItineraryDetail({ it, date, ahead, onFocusLeg, onBack, onStart, 
   // The phone app can remind the passenger to leave 5 minutes before setting off.
   const firstRide = it.legs.find((l) => l.kind === 'ride');
   const remindAt = it.depart - 300;
+  // Today's trip, or one of a day to come (tomorrow's first bus, planned the evening before).
   const canRemind =
-    isNative() && firstRide !== undefined && date === now.date && remindAt > now.time;
+    isNative() && firstRide !== undefined && remindAt > serviceSeconds(date, now);
   const setReminderFor = async () => {
     if (!firstRide || firstRide.kind !== 'ride') return;
-    const when = new Date(Date.now() + (remindAt - now.time) * 1000);
+    const when = madeiraInstant(date, remindAt);
     const id = await remind(
       when,
       t.t('remind.title'),
@@ -195,8 +200,8 @@ export function ItineraryDetail({ it, date, ahead, onFocusLeg, onBack, onStart, 
           <div>
             <div>{liveText}</div>
             {leaveBy !== undefined && (
-              <div className={leaveBy < clockNow.time ? 'live-bus__late' : 'live-bus__leave'}>
-                {leaveBy < clockNow.time
+              <div className={leaveBy < dayNow ? 'live-bus__late' : 'live-bus__leave'}>
+                {leaveBy < dayNow
                   ? t.t('live.late', { t: clock(leaveBy) })
                   : t.t('live.leave', { t: clock(leaveBy) })}
               </div>
