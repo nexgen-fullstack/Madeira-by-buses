@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-11-23T11:13:50.923Z",
+  "fetchedAt": "2026-12-07T12:03:45.977Z",
   "seeds": [
     "https://siga.madeira.gov.pt/",
     "https://siga.madeira.gov.pt/public/index.php/language/en",
@@ -14,7 +14,7 @@
     "feedInfo": "feed_type,feed_publisher_name,feed_publisher_url,feed_lang,feed_start_date,feed_end_date,feed_version,feed_desc,feed_remarks,feed_contact_email,feed_contact_url\r\n,HF,https://www.horariosdofunchal.pt/,pt,20260909,20270830,202610261706,,,geral@horariosdofunchal.pt,https://www.horariosdofunchal.pt/"
   },
   "osm": {
-    "error": "Error: https://overpass-api.de/api/interpreter: HTTP 502; https://overpass.kumi.systems/api/interpreter: HTTP 504; https://overpass.private.coffee/api/interpreter: HTTP 504; https://maps.mail.ru/osm/tools/overpass/api/interpreter: HTTP 504"
+    "error": "Error: https://overpass-api.de/api/interpreter: HTTP 502; https://overpass.kumi.systems/api/interpreter: HTTP 200; https://overpass.private.coffee/api/interpreter: HTTP 200; https://maps.mail.ru/osm/tools/overpass/api/interpreter: HTTP 504"
   },
   "web": {
     "pages": 423,
@@ -68,11 +68,11 @@
         "bbox": "pdf-bbox/siga_madeira_gov_pt_storage_horarios_pdf_18235D5E_5BBA_4BD8_B86E_B9C894C5F3B4_pdf.html"
       },
       {
-        "url": "https://siga.madeira.gov.pt/storage/horarios_pdf/D15EFA77-B12A-4F78-8C15-2926BFE47D96.pdf",
-        "bytes": 97166,
-        "sha256": "e78a8794dce0af9b",
-        "text": "pdf-text/siga_madeira_gov_pt_storage_horarios_pdf_D15EFA77_B12A_4F78_8C15_2926BFE47D96_pdf.txt",
-        "bbox": "pdf-bbox/siga_madeira_gov_pt_storage_horarios_pdf_D15EFA77_B12A_4F78_8C15_2926BFE47D96_pdf.html"
+        "url": "https://siga.madeira.gov.pt/storage/horarios_pdf/B6A9E92F-DBDA-492A-82A1-CC9873BDCCAB.pdf",
+        "bytes": 93400,
+        "sha256": "7ffd671694580da2",
+        "text": "pdf-text/siga_madeira_gov_pt_storage_horarios_pdf_B6A9E92F_DBDA_492A_82A1_CC9873BDCCAB_pdf.txt",
+        "bbox": "pdf-bbox/siga_madeira_gov_pt_storage_horarios_pdf_B6A9E92F_DBDA_492A_82A1_CC9873BDCCAB_pdf.html"
       },
       {
         "url": "https://siga.madeira.gov.pt/storage/horarios_pdf/5CCF65C6-D00C-475B-A0DD-8E53D129E48C.pdf",

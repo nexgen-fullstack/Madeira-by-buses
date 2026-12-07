@@ -44,7 +44,7 @@ CAM S Martinho, PTE Cota 200 (824)        Depois Ponte Via Rapida (851)
              Rua Conselheiro (17A)        Rua Conselheiro (17A)
                                                                                 19:40              20:00
                                                                                 20:40              21:30
-                                                                                22:00              22:45
+                                                                                22:20              23:15
                                                                                 23:20 b)c)
 
 
@@ -58,5 +58,5 @@ CAM S Martinho, PTE Cota 200 (824)        Depois Ponte Via Rapida (851)
        Starting point      Terminus     Bus stop         Bus stop Code          c) Via Nazaré (Avenida Colégio Militar, Rua África do Sul e Rua EUA).
 
  Dia 25 de Dezembro: Não se efetuam viagens. Dias 24 e 31 de Dezembro, 3ª feira de Carnaval e 5ª feira Santa: Serviço de Sábado (exceto se Domingo ou feriado).
- On 25th December: No service. On 24th and 31st December, Mardi Gras and the Thursday before Easter: Saturday timetable (except if Sunday or Holiday).            DE/HF - 08.01.2024
+ On 25th December: No service. On 24th and 31st December, Mardi Gras and the Thursday before Easter: Saturday timetable (except if Sunday or Holiday).            DE/HF - 02.12.2026
 
